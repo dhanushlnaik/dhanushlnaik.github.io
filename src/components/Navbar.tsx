@@ -1,24 +1,37 @@
 import { useState } from 'react';
-import { Fingerprint, Menu, X } from 'lucide-react';
+import { Cat, FileText, Fingerprint, Menu, Volume2, VolumeX, X } from 'lucide-react';
+import { playClickSound } from '../utils/soundFx';
 
 const NAV_LINKS = [
   { href: '#about', label: 'ABOUT' },
   { href: '#work', label: 'BUILDS' },
   { href: '#creative', label: 'VISUALS' },
   { href: '#writing', label: 'WRITING' },
+  { href: '#playground', label: 'TOYS' },
   { href: '#cinema', label: 'CINEMA' },
 ];
 
 export function Navbar({
   onNavigateHome,
   onOpenClub,
+  onOpenResume,
+  catEnabled,
+  onToggleCat,
+  soundEnabled,
+  onToggleSound,
 }: {
   onNavigateHome?: (targetHash?: string) => void;
   onOpenClub: () => void;
+  onOpenResume: () => void;
+  catEnabled: boolean;
+  onToggleCat: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
   const handleNav = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    playClickSound();
     if (onNavigateHome) {
       e.preventDefault();
       onNavigateHome(href);
@@ -26,14 +39,9 @@ export function Navbar({
     setOpen(false);
   };
 
-  const handleClub = () => {
-    setOpen(false);
-    onOpenClub();
-  };
-
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#111111]/90 backdrop-blur-md border-b border-white/10">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3 sm:px-8 lg:px-10">
+    <header className="sticky top-0 z-40 w-full bg-[#111111]/90 backdrop-blur-md border-b border-white/10 print:hidden">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-3 sm:px-8 lg:px-10">
         <a
           href="#hero"
           onClick={(e) => handleNav(e, '#hero')}
@@ -49,7 +57,7 @@ export function Navbar({
           </span>
         </a>
 
-        <nav aria-label="Primary" className="hidden lg:flex items-center gap-7">
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-5">
           {NAV_LINKS.map((l) => (
             <a
               key={l.href}
@@ -60,24 +68,58 @@ export function Navbar({
               {l.label}
             </a>
           ))}
-        </nav>
-
-        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={handleClub}
+            onClick={() => {
+              playClickSound();
+              onOpenResume();
+            }}
+            className="font-mono-spec text-[11px] tracking-widest uppercase text-[#9e9a93] hover:text-[#f2c94c] transition-colors cursor-pointer"
+          >
+            RESUME
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleCat}
+            aria-label={catEnabled ? 'Hide pixel cat' : 'Show pixel cat'}
+            title={catEnabled ? 'Hide pixel cat' : 'Summon pixel cat'}
+            className={`hidden md:inline-flex items-center justify-center rounded-full border p-1.5 cursor-pointer transition-colors ${
+              catEnabled
+                ? 'border-[#f2c94c] text-[#f2c94c]'
+                : 'border-white/20 text-[#9e9a93] hover:text-[#f2efe9]'
+            }`}
+          >
+            <Cat className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSound}
+            aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+            title={soundEnabled ? 'Sound FX On' : 'Sound FX Off'}
+            className={`inline-flex items-center justify-center rounded-full border p-1.5 cursor-pointer transition-colors ${
+              soundEnabled
+                ? 'border-[#e83e52]/70 text-[#e83e52]'
+                : 'border-white/20 text-[#9e9a93] hover:text-[#f2efe9]'
+            }`}
+          >
+            {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClickSound();
+              setOpen(false);
+              onOpenClub();
+            }}
             className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#f2c94c] px-3.5 py-1.5 font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#111111] hover:bg-[#f2efe9] transition-colors cursor-pointer"
           >
             <Fingerprint className="h-3.5 w-3.5" /> SIGN BOOK
           </button>
-
-          <a
-            href="#contact"
-            onClick={(e) => handleNav(e, '#contact')}
-            className="hidden md:inline-block rounded-full border border-white/30 px-4 py-1.5 font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#f2efe9] hover:border-[#f2c94c] hover:text-[#f2c94c] transition-colors"
-          >
-            SAY HI ↗
-          </a>
 
           <button
             type="button"
@@ -107,10 +149,25 @@ export function Navbar({
                 {l.label}
               </a>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                playClickSound();
+                setOpen(false);
+                onOpenResume();
+              }}
+              className="flex items-center gap-1.5 border border-white/15 px-3 py-2.5 text-left font-mono-spec text-xs tracking-wider text-[#f2efe9] cursor-pointer"
+            >
+              <FileText className="h-3.5 w-3.5 text-[#f2c94c]" /> RESUME
+            </button>
           </div>
           <button
             type="button"
-            onClick={handleClub}
+            onClick={() => {
+              playClickSound();
+              setOpen(false);
+              onOpenClub();
+            }}
             className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#f2c94c] py-2.5 font-mono-spec text-xs font-bold uppercase tracking-widest text-[#111111] cursor-pointer"
           >
             <Fingerprint className="h-4 w-4" /> SIGN THE CLUB BOOK

@@ -1,7 +1,13 @@
 import { useState } from 'react';
-import { Check, Copy, ArrowUpRight, Fingerprint } from 'lucide-react';
+import { Check, Copy, ArrowUpRight, Fingerprint, FileText } from 'lucide-react';
 
-export function FooterTicket({ onOpenClub }: { onOpenClub: () => void }) {
+export function FooterTicket({
+  onOpenClub,
+  onOpenResume,
+}: {
+  onOpenClub: () => void;
+  onOpenResume: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   const email = 'dhanushlnaik@gmail.com';
 
@@ -16,7 +22,7 @@ export function FooterTicket({ onOpenClub }: { onOpenClub: () => void }) {
   };
 
   return (
-    <footer id="contact" className="relative text-[#f2efe9] py-16 md:py-24">
+    <footer id="contact" className="relative text-[#f2efe9] py-16 md:py-24 print:hidden">
       <div className="mx-auto max-w-6xl px-5 sm:px-8 lg:px-10">
         <div className="grid items-center gap-10 md:grid-cols-12">
           <div className="md:col-span-8">
@@ -56,6 +62,14 @@ export function FooterTicket({ onOpenClub }: { onOpenClub: () => void }) {
                     <Copy className="h-4 w-4" /> {email}
                   </>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenResume}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/25 px-4 py-2.5 font-mono-spec text-xs font-bold uppercase hover:border-[#f2c94c] hover:text-[#f2c94c] transition-colors cursor-pointer"
+              >
+                <FileText className="h-3.5 w-3.5" /> RESUME
               </button>
 
               <a

@@ -6,31 +6,42 @@ import { AboutZine } from './components/AboutZine';
 import { FolderProjects } from './components/FolderProjects';
 import { CreativeGallery } from './components/CreativeGallery';
 import { BlogsSection } from './components/BlogsSection';
+import { PlaygroundStrip } from './components/PlaygroundStrip';
 import { Web3Community } from './components/Web3Community';
 import { LetterboxdShelf } from './components/LetterboxdShelf';
 import { FooterTicket } from './components/FooterTicket';
 import { BlogPage } from './components/BlogPage';
 import { ClubBookPage } from './components/ClubBookPage';
+import { ResumePage } from './components/ResumePage';
+import { NotFoundPage } from './components/NotFoundPage';
+import { OnekoCat } from './components/OnekoCat';
 import { BLOG_POSTS, type BlogPost } from './data/portfolioData';
+import { playClickSound, setSoundEnabled } from './utils/soundFx';
 
 type RouteState =
   | { view: 'home' }
   | { view: 'blog'; post: BlogPost }
-  | { view: 'club' };
+  | { view: 'club' }
+  | { view: 'resume' }
+  | { view: 'notfound' };
 
 function getRouteFromHash(): RouteState {
   const hash = window.location.hash;
   if (hash === '#/club') return { view: 'club' };
+  if (hash === '#/resume') return { view: 'resume' };
   if (hash.startsWith('#/blog/')) {
     const slug = hash.replace('#/blog/', '');
     const post = BLOG_POSTS.find((p) => p.id === slug);
-    if (post) return { view: 'blog', post };
+    return post ? { view: 'blog', post } : { view: 'notfound' };
   }
+  if (hash.startsWith('#/')) return { view: 'notfound' };
   return { view: 'home' };
 }
 
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() => getRouteFromHash());
+  const [catEnabled, setCatEnabled] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
   const curtainRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,6 +49,13 @@ export default function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundEnabled(next);
+    setSoundOn(next);
+    if (next) playClickSound();
+  };
 
   const transitionTo = (callback: () => void) => {
     const curtain = curtainRef.current;
@@ -55,6 +73,7 @@ export default function App() {
   };
 
   const openPost = (post: BlogPost) => {
+    playClickSound();
     transitionTo(() => {
       window.location.hash = `#/blog/${post.id}`;
       setRoute({ view: 'blog', post });
@@ -65,6 +84,13 @@ export default function App() {
     transitionTo(() => {
       window.location.hash = '#/club';
       setRoute({ view: 'club' });
+    });
+  };
+
+  const openResume = () => {
+    transitionTo(() => {
+      window.location.hash = '#/resume';
+      setRoute({ view: 'resume' });
     });
   };
 
@@ -88,7 +114,8 @@ export default function App() {
 
   return (
     <div className="matte-texture relative min-h-screen w-full text-[#f2efe9] overflow-x-clip">
-      <div className="vintage-grain pointer-events-none fixed inset-0 z-30 opacity-65" />
+      <div className="vintage-grain pointer-events-none fixed inset-0 z-30 opacity-65 print:hidden" />
+      <OnekoCat enabled={catEnabled} />
 
       {/* GSAP Page Transition Curtain */}
       <div
@@ -106,6 +133,14 @@ export default function App() {
       <Navbar
         onNavigateHome={route.view !== 'home' ? navigateHome : undefined}
         onOpenClub={openClub}
+        onOpenResume={openResume}
+        catEnabled={catEnabled}
+        onToggleCat={() => {
+          playClickSound();
+          setCatEnabled((v) => !v);
+        }}
+        soundEnabled={soundOn}
+        onToggleSound={toggleSound}
       />
 
       <main className="relative z-10">
@@ -118,6 +153,10 @@ export default function App() {
           />
         ) : route.view === 'club' ? (
           <ClubBookPage onBack={() => navigateHome('#hero')} />
+        ) : route.view === 'resume' ? (
+          <ResumePage onBack={() => navigateHome('#hero')} />
+        ) : route.view === 'notfound' ? (
+          <NotFoundPage onBack={() => navigateHome('#hero')} />
         ) : (
           <>
             <HeroDesk />
@@ -125,13 +164,14 @@ export default function App() {
             <FolderProjects />
             <CreativeGallery />
             <BlogsSection onOpenPost={openPost} />
+            <PlaygroundStrip />
             <Web3Community />
             <LetterboxdShelf />
           </>
         )}
       </main>
 
-      <FooterTicket onOpenClub={openClub} />
+      <FooterTicket onOpenClub={openClub} onOpenResume={openResume} />
     </div>
   );
 }
