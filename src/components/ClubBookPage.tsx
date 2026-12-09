@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ArrowLeft, Fingerprint, X } from 'lucide-react';
+import { ArrowLeft, Fingerprint, Hand, Minus, Plus, RotateCcw, X } from 'lucide-react';
 
 interface ClubEntry {
   id: string | number;
@@ -15,11 +15,11 @@ interface ClubEntry {
 }
 
 const INK_OPTIONS = [
-  { label: 'CRIMSON', hex: '#e83e52' },
-  { label: 'OCHRE', hex: '#f2c94c' },
+  { label: 'CRIMSON', hex: '#c81d32' },
+  { label: 'INK BLACK', hex: '#1a1817' },
   { label: 'COBALT', hex: '#2f54eb' },
-  { label: 'BLUSH', hex: '#f4b8c8' },
-  { label: 'CREAM', hex: '#f2efe9' },
+  { label: 'AMBER', hex: '#d97706' },
+  { label: 'PLUM', hex: '#7a2936' },
 ];
 
 const FALLBACK_ENTRIES: ClubEntry[] = [
@@ -28,30 +28,30 @@ const FALLBACK_ENTRIES: ClubEntry[] = [
     member_no: '001',
     name: 'dhanush',
     note: 'founder of doin cool things club. drop your print & a movie rec.',
-    ink: '#f2c94c',
+    ink: '#c81d32',
     seed: 104729,
-    pos_x: 18,
-    pos_y: 28,
+    pos_x: 24,
+    pos_y: 35,
   },
   {
     id: 'seed-2',
     member_no: '002',
     name: 'anon eth dev',
     note: 'came for EIPsInsight, stayed for the dark collage.',
-    ink: '#e83e52',
+    ink: '#2f54eb',
     seed: 492811,
     pos_x: 52,
-    pos_y: 22,
+    pos_y: 28,
   },
   {
     id: 'seed-3',
     member_no: '003',
     name: 'cinema kid',
     note: '5 stars on The Prestige is the only valid opinion.',
-    ink: '#f4b8c8',
+    ink: '#1a1817',
     seed: 883194,
-    pos_x: 78,
-    pos_y: 56,
+    pos_x: 74,
+    pos_y: 58,
   },
 ];
 
@@ -65,6 +65,15 @@ function hashString(str: string): number {
     h = Math.imul(h, 16777619);
   }
   return Math.abs(h);
+}
+
+// Map light-mode high-contrast ink colors if old dark-mode hexes come from DB
+function normalizeBoardInk(hex: string): string {
+  const lower = hex.toLowerCase();
+  if (lower === '#f2efe9' || lower === '#f4b8c8') return '#7a2936';
+  if (lower === '#f2c94c') return '#d97706';
+  if (lower === '#e83e52') return '#c81d32';
+  return hex;
 }
 
 function FingerprintArt({
@@ -103,7 +112,7 @@ function FingerprintArt({
             rx={rx}
             ry={ry}
             stroke={color}
-            strokeWidth="2.1"
+            strokeWidth="2.2"
             strokeLinecap="round"
             strokeDasharray={`${dashA} ${dashB}`}
             strokeDashoffset={offset}
@@ -118,6 +127,8 @@ function FingerprintArt({
 export function ClubBookPage({ onBack }: { onBack: () => void }) {
   const [entries, setEntries] = useState<ClubEntry[]>(FALLBACK_ENTRIES);
   const [selected, setSelected] = useState<ClubEntry | null>(null);
+  const [showScanner, setShowScanner] = useState(false);
+
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [ink, setInk] = useState(INK_OPTIONS[0].hex);
@@ -125,11 +136,17 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
   const [scanProgress, setScanProgress] = useState(0);
   const [dbConnected, setDbConnected] = useState(false);
 
+  // Excalidraw Pan & Zoom state
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const panStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
+
   const pageRef = useRef<HTMLDivElement>(null);
   const laserRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const testimonialDialogRef = useRef<HTMLDialogElement>(null);
+  const scannerDialogRef = useRef<HTMLDialogElement>(null);
 
-  // Load entries from Postgres API (fallback to localStorage)
   useEffect(() => {
     window.scrollTo(0, 0);
     let cancelled = false;
@@ -170,9 +187,9 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     const ctx = gsap.context(() => {
       gsap.from('.club-reveal', {
-        y: 24,
-        duration: 0.65,
-        stagger: 0.08,
+        y: 20,
+        duration: 0.6,
+        stagger: 0.07,
         ease: 'power3.out',
         clearProps: 'transform',
       });
@@ -180,29 +197,57 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
     return () => ctx.revert();
   }, []);
 
-  // Testimonial modal control
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (selected && !dialog.open) dialog.showModal();
-    if (!selected && dialog.open) dialog.close();
+    const d = testimonialDialogRef.current;
+    if (!d) return;
+    if (selected && !d.open) d.showModal();
+    if (!selected && d.open) d.close();
   }, [selected]);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
-        dialog.close();
-      }
+    const d = scannerDialogRef.current;
+    if (!d) return;
+    if (showScanner && !d.open) d.showModal();
+    if (!showScanner && d.open) d.close();
+  }, [showScanner]);
+
+  useEffect(() => {
+    const dialogs = [testimonialDialogRef.current, scannerDialogRef.current];
+    if ('closedBy' in HTMLDialogElement.prototype) return;
+    const handlers = dialogs.map((d) => {
+      if (!d) return null;
+      const fn = (e: MouseEvent) => {
+        if (e.target !== d) return;
+        const r = d.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+          d.close();
+        }
+      };
+      d.addEventListener('click', fn);
+      return { d, fn };
+    });
+    return () => {
+      handlers.forEach((h) => h && h.d.removeEventListener('click', h.fn));
     };
-    dialog.addEventListener('click', onClick);
-    return () => dialog.removeEventListener('click', onClick);
   }, []);
 
   const previewSeed = hashString(`${name || 'guest'}-${ink}`);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-fp-node]')) return;
+    setIsPanning(true);
+    panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPanning) return;
+    setPan({
+      x: panStartRef.current.panX + (e.clientX - panStartRef.current.x),
+      y: panStartRef.current.panY + (e.clientY - panStartRef.current.y),
+    });
+  };
+
+  const handlePointerUp = () => setIsPanning(false);
 
   const handleScanAndStamp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,7 +258,6 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
     setScanning(true);
     setScanProgress(0);
 
-    // Biometric laser sweep animation
     if (laserRef.current) {
       gsap.fromTo(
         laserRef.current,
@@ -271,7 +315,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
           }
         }
       } catch {
-        // fallback to local
+        // fallback below
       }
     }
 
@@ -303,14 +347,17 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
     setNote('');
     setScanning(false);
     setScanProgress(0);
+    setShowScanner(false);
+    setPan({ x: 0, y: 0 });
+    setZoom(1);
     setSelected(savedEntry);
   };
 
   return (
-    <section ref={pageRef} className="min-h-screen py-10 sm:py-14">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+    <section ref={pageRef} className="min-h-screen py-8 sm:py-10">
+      <div className="mx-auto max-w-7xl px-4 sm:px-8">
         {/* Top Bar */}
-        <div className="club-reveal mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-4">
+        <div className="club-reveal mb-5 flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
             onClick={onBack}
@@ -329,227 +376,279 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
               {dbConnected ? 'POSTGRES SYNCED' : 'LOCAL + READY'}
             </span>
             <span className="border border-white/20 bg-[#f2c94c] px-3 py-1 font-mono-spec text-[11px] font-bold uppercase text-[#111111]">
-              {entries.length} FINGERPRINTS ON WALL
+              {entries.length} PRINTS ON BOARD
             </span>
           </div>
         </div>
 
-        {/* Header */}
-        <div className="club-reveal mb-10">
-          <span className="font-mono-spec text-[11px] font-bold uppercase tracking-widest text-[#e83e52]">
-            DOIN&apos; COOL THINGS CLUB // BIOMETRIC WHITEBOARD
-          </span>
-          <h1 className="mt-1 font-display text-5xl sm:text-7xl uppercase leading-[0.95] text-[#f2efe9]">
-            SIGN THE WHITEBOARD<span className="text-[#f2c94c]">.</span>
-          </h1>
-          <p className="mt-3 max-w-xl text-sm sm:text-base text-[#9e9a93]">
-            Scan your unique fingerprint onto the club whiteboard. Click any fingerprint on the
-            board to read their testimonial.
-          </p>
-        </div>
+        {/* Excalidraw-Style Actual Whiteboard */}
+        <div
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          className={`club-reveal relative h-[74vh] min-h-[540px] w-full overflow-hidden rounded-lg border-2 border-[#1a1817] bg-[#faf9f6] text-[#1a1817] shadow-2xl select-none ${
+            isPanning ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+          style={{
+            backgroundImage:
+              'radial-gradient(#cfc9bc 1.1px, transparent 1.1px)',
+            backgroundSize: `${22 * zoom}px ${22 * zoom}px`,
+            backgroundPosition: `${pan.x}px ${pan.y}px`,
+          }}
+        >
+          {/* Excalidraw Floating Top Toolbar */}
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-lg border border-[#1a1817]/15 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-sm">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 font-mono-spec text-[10px] font-bold uppercase text-[#6e6257]">
+              <Hand className="h-3.5 w-3.5" /> DRAG BOARD
+            </span>
 
-        <div className="grid gap-8 lg:grid-cols-12 items-start">
-          {/* Left: Biometric Scanner Form */}
-          <form
-            onSubmit={handleScanAndStamp}
-            className="club-reveal card-texture border border-white/20 p-5 sm:p-6 lg:col-span-4"
-          >
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="club-name"
-                  className="block font-mono-spec text-[10px] uppercase tracking-wider text-[#9e9a93] mb-1.5"
-                >
-                  YOUR NAME / HANDLE
-                </label>
-                <input
-                  id="club-name"
-                  type="text"
-                  required
-                  maxLength={26}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="@dhanush or your name"
-                  className="w-full border border-white/20 bg-[#111111] px-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#6e6257] focus:border-[#f2c94c] focus:outline-none"
-                />
-              </div>
+            <div className="hidden sm:block h-4 w-px bg-[#1a1817]/15" />
 
-              <div>
-                <label
-                  htmlFor="club-note"
-                  className="block font-mono-spec text-[10px] uppercase tracking-wider text-[#9e9a93] mb-1.5"
-                >
-                  YOUR TESTIMONIAL / NOTE
-                </label>
-                <textarea
-                  id="club-note"
-                  required
-                  rows={2}
-                  maxLength={140}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="drop a testimonial, hi, or 5-star movie..."
-                  className="w-full resize-none border border-white/20 bg-[#111111] px-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#6e6257] focus:border-[#f2c94c] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <span className="block font-mono-spec text-[10px] uppercase tracking-wider text-[#9e9a93] mb-2">
-                  INK COLOR
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {INK_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.hex}
-                      type="button"
-                      onClick={() => setInk(opt.hex)}
-                      className={`flex items-center gap-1.5 border px-2.5 py-1 font-mono-spec text-[10px] font-bold cursor-pointer transition-colors ${
-                        ink === opt.hex
-                          ? 'border-white bg-white/10 text-[#f2efe9]'
-                          : 'border-white/15 bg-[#111111] text-[#9e9a93]'
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full border border-black/40"
-                        style={{ backgroundColor: opt.hex }}
-                      />
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Mobile-Style Biometric Fingerprint Scanner Pad */}
-              <button
-                type="submit"
-                disabled={scanning}
-                className="group relative mt-2 flex w-full flex-col items-center justify-center overflow-hidden border-2 border-dashed border-white/25 bg-[#0c0c0c] py-6 px-4 text-center hover:border-[#f2c94c] transition-colors cursor-pointer disabled:cursor-wait"
-              >
-                {/* Scanner Frame */}
-                <div className="relative flex h-32 w-28 items-center justify-center rounded-xl border border-white/15 bg-[#141414] p-2 overflow-hidden">
-                  <FingerprintArt
-                    seed={previewSeed}
-                    color={ink}
-                    className={`w-24 h-28 transition-transform duration-300 ${
-                      scanning ? 'scale-105' : 'group-hover:scale-105'
-                    }`}
-                  />
-
-                  {/* Glowing Laser Scan Line */}
-                  <div
-                    ref={laserRef}
-                    className={`pointer-events-none absolute left-1 right-1 h-0.5 rounded-full transition-opacity ${
-                      scanning ? 'opacity-100' : 'opacity-0'
-                    }`}
-                    style={{
-                      backgroundColor: ink,
-                      boxShadow: `0 0 12px 3px ${ink}`,
-                    }}
-                  />
-                </div>
-
-                <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e83e52] px-4 py-1.5 font-mono-spec text-[11px] font-bold uppercase tracking-wider text-white group-hover:bg-[#f2c94c] group-hover:text-[#111111] transition-colors">
-                  <Fingerprint className="h-3.5 w-3.5" />
-                  {scanning ? `SCANNING... ${scanProgress}%` : 'TAP TO SCAN & SIGN'}
-                </span>
-              </button>
-            </div>
-          </form>
-
-          {/* Right: Huge Interactive Fingerprint Whiteboard */}
-          <div className="club-reveal lg:col-span-8">
-            <div
-              className="relative min-h-[540px] sm:min-h-[620px] w-full overflow-hidden border-2 border-white/20 bg-[#141414] p-4 shadow-2xl"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px)',
-                backgroundSize: '36px 36px',
-              }}
+            <button
+              type="button"
+              onClick={() => setShowScanner(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#c81d32] px-3.5 py-1.5 font-mono-spec text-[11px] font-bold uppercase text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-4 font-mono-spec text-[10px] uppercase tracking-widest text-[#9e9a93]">
-                <span>WHITEBOARD // CLICK ANY FINGERPRINT FOR TESTIMONIAL</span>
-                <span>{entries.length} PRINTS</span>
-              </div>
+              <Fingerprint className="h-3.5 w-3.5" /> + SIGN FINGERPRINT
+            </button>
+          </div>
 
-              {/* Desktop Freeform Whiteboard Canvas */}
-              <div className="relative hidden md:block h-[540px] w-full">
-                {entries.map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() => setSelected(entry)}
-                    style={{
-                      left: `${entry.pos_x}%`,
-                      top: `${entry.pos_y}%`,
-                    }}
-                    className="group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center p-2 transition-transform duration-200 hover:scale-115 hover:z-20 cursor-pointer"
-                  >
-                    <div className="relative rounded-lg border border-transparent p-1.5 group-hover:border-white/25 group-hover:bg-[#191919]/90 transition-colors">
-                      <FingerprintArt
-                        seed={entry.seed}
-                        color={entry.ink}
-                        className="w-16 h-20 drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)]"
-                      />
-                    </div>
-                    <span
-                      className="mt-1 font-script-plate text-xl leading-none drop-shadow"
-                      style={{ color: entry.ink }}
-                    >
-                      {entry.name}
-                    </span>
-                    <span className="font-mono-spec text-[9px] text-[#9e9a93] opacity-75 group-hover:opacity-100">
-                      #{entry.member_no} · read ↗
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Mobile Clean Grid Whiteboard */}
-              <div className="grid grid-cols-2 gap-4 md:hidden py-2">
-                {entries.map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() => setSelected(entry)}
-                    className="flex flex-col items-center border border-white/10 bg-[#181818]/80 p-3 text-center hover:border-[#f2c94c] cursor-pointer"
-                  >
-                    <FingerprintArt seed={entry.seed} color={entry.ink} className="w-16 h-20" />
-                    <span
-                      className="mt-1.5 font-script-plate text-xl leading-none"
-                      style={{ color: entry.ink }}
-                    >
-                      {entry.name}
-                    </span>
-                    <span className="mt-0.5 font-mono-spec text-[9px] text-[#9e9a93]">
-                      #{entry.member_no} · tap to read
-                    </span>
-                  </button>
-                ))}
-              </div>
+          {/* Board Header Watermark */}
+          <div className="pointer-events-none absolute top-4 left-4 z-20 hidden md:block">
+            <div className="font-display text-2xl uppercase text-[#1a1817]/80 leading-none">
+              DOIN&apos; COOL THINGS CLUB
             </div>
+            <div className="font-mono-spec text-[10px] text-[#6e6257]">
+              click any print to read testimonial
+            </div>
+          </div>
+
+          {/* Pan & Zoom Canvas Layer */}
+          <div
+            className="relative h-full w-full origin-center transition-transform duration-75"
+            style={{
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            }}
+          >
+            {entries.map((entry) => {
+              const inkColor = normalizeBoardInk(entry.ink);
+              return (
+                <button
+                  key={entry.id}
+                  data-fp-node="true"
+                  type="button"
+                  onClick={() => setSelected(entry)}
+                  style={{
+                    left: `${entry.pos_x}%`,
+                    top: `${entry.pos_y}%`,
+                  }}
+                  className="group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center p-2.5 rounded-md border border-transparent hover:border-dashed hover:border-[#2f54eb] hover:bg-[#2f54eb]/5 transition-all hover:scale-110 hover:z-20 cursor-pointer"
+                >
+                  <FingerprintArt seed={entry.seed} color={inkColor} className="w-16 h-20 sm:w-20 sm:h-24" />
+                  <span
+                    className="mt-1 font-script-plate text-xl sm:text-2xl leading-none"
+                    style={{ color: inkColor }}
+                  >
+                    {entry.name}
+                  </span>
+                  <span className="font-mono-spec text-[9px] font-bold text-[#6e6257] opacity-75 group-hover:opacity-100">
+                    #{entry.member_no} · read ↗
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Excalidraw Bottom-Left Zoom Controls */}
+          <div className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-lg border border-[#1a1817]/15 bg-white/95 p-1 shadow-md">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
+              aria-label="Zoom out"
+              className="rounded p-1.5 hover:bg-[#ebe6d8] cursor-pointer"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <span className="px-2 font-mono-spec text-[11px] font-bold">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
+              aria-label="Zoom in"
+              className="rounded p-1.5 hover:bg-[#ebe6d8] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setZoom(1);
+                setPan({ x: 0, y: 0 });
+              }}
+              aria-label="Reset view"
+              className="rounded p-1.5 hover:bg-[#ebe6d8] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       </div>
 
+      {/* Biometric Scanner Modal */}
+      <dialog
+        ref={scannerDialogRef}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        aria-labelledby="scanner-title"
+        onClose={() => setShowScanner(false)}
+        className="w-full"
+      >
+        <form
+          onSubmit={handleScanAndStamp}
+          className="border-2 border-[#1a1817] bg-[#faf9f6] p-6 sm:p-7 text-[#1a1817] shadow-2xl"
+        >
+          <div className="mb-5 flex items-center justify-between border-b border-[#1a1817]/15 pb-3">
+            <div>
+              <span className="font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#c81d32]">
+                BIOMETRIC CHECK-IN
+              </span>
+              <h1 id="scanner-title" className="font-display text-3xl uppercase leading-none mt-0.5">
+                STAMP THE WHITEBOARD
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => scannerDialogRef.current?.close()}
+              aria-label="Close scanner"
+              className="border border-[#1a1817]/25 p-2 hover:bg-[#1a1817] hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="club-name"
+                className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1"
+              >
+                YOUR NAME / HANDLE
+              </label>
+              <input
+                id="club-name"
+                type="text"
+                required
+                maxLength={26}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="@dhanush or your name"
+                className="w-full border border-[#1a1817]/25 bg-white px-3.5 py-2.5 text-sm text-[#1a1817] focus:border-[#c81d32] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="club-note"
+                className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1"
+              >
+                YOUR TESTIMONIAL / NOTE
+              </label>
+              <textarea
+                id="club-note"
+                required
+                rows={2}
+                maxLength={140}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="drop a testimonial, hi, or 5-star movie..."
+                className="w-full resize-none border border-[#1a1817]/25 bg-white px-3.5 py-2.5 text-sm text-[#1a1817] focus:border-[#c81d32] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <span className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1.5">
+                INK COLOR
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {INK_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.hex}
+                    type="button"
+                    onClick={() => setInk(opt.hex)}
+                    className={`flex items-center gap-1.5 border px-2.5 py-1 font-mono-spec text-[10px] font-bold cursor-pointer ${
+                      ink === opt.hex
+                        ? 'border-[#1a1817] bg-[#1a1817] text-white'
+                        : 'border-[#1a1817]/20 bg-white text-[#1a1817]'
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: opt.hex }}
+                    />
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={scanning}
+              className="group relative flex w-full flex-col items-center justify-center overflow-hidden border-2 border-dashed border-[#1a1817]/30 bg-white py-5 px-4 text-center hover:border-[#c81d32] transition-colors cursor-pointer disabled:cursor-wait"
+            >
+              <div className="relative flex h-28 w-24 items-center justify-center rounded-xl border border-[#1a1817]/15 bg-[#faf9f6] p-2 overflow-hidden">
+                <FingerprintArt
+                  seed={previewSeed}
+                  color={ink}
+                  className={`w-20 h-24 transition-transform duration-300 ${
+                    scanning ? 'scale-105' : 'group-hover:scale-105'
+                  }`}
+                />
+                <div
+                  ref={laserRef}
+                  className={`pointer-events-none absolute left-1 right-1 h-0.5 rounded-full transition-opacity ${
+                    scanning ? 'opacity-100' : 'opacity-0'
+                  }`}
+                  style={{
+                    backgroundColor: ink,
+                    boxShadow: `0 0 12px 3px ${ink}`,
+                  }}
+                />
+              </div>
+
+              <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#c81d32] px-5 py-2 font-mono-spec text-[11px] font-bold uppercase tracking-wider text-white group-hover:bg-[#1a1817] transition-colors">
+                <Fingerprint className="h-3.5 w-3.5" />
+                {scanning ? `SCANNING... ${scanProgress}%` : 'TAP TO SCAN & SIGN'}
+              </span>
+            </button>
+          </div>
+        </form>
+      </dialog>
+
       {/* Testimonial Reader Dialog */}
       <dialog
-        ref={dialogRef}
+        ref={testimonialDialogRef}
         {...({ closedby: 'any' } as Record<string, string>)}
         aria-labelledby="testimonial-title"
         onClose={() => setSelected(null)}
         className="w-full"
       >
         {selected && (
-          <div className="border border-white/25 bg-[#161616] p-6 sm:p-8 text-[#f2efe9] shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-white/15 pb-4 mb-5">
+          <div className="border-2 border-[#1a1817] bg-[#faf9f6] p-6 sm:p-8 text-[#1a1817] shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-[#1a1817]/15 pb-4 mb-5">
               <div className="flex items-center gap-4">
-                <div className="border border-white/15 bg-[#111111] p-2">
-                  <FingerprintArt seed={selected.seed} color={selected.ink} className="w-14 h-16" />
+                <div className="border border-[#1a1817]/15 bg-white p-2">
+                  <FingerprintArt
+                    seed={selected.seed}
+                    color={normalizeBoardInk(selected.ink)}
+                    className="w-14 h-16"
+                  />
                 </div>
                 <div>
                   <span
                     className="font-mono-spec text-[11px] font-bold uppercase tracking-widest"
-                    style={{ color: selected.ink }}
+                    style={{ color: normalizeBoardInk(selected.ink) }}
                   >
                     MEMBER #{selected.member_no}
                   </span>
@@ -562,19 +661,19 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
               <button
                 type="button"
                 autoFocus
-                onClick={() => dialogRef.current?.close()}
+                onClick={() => testimonialDialogRef.current?.close()}
                 aria-label="Close testimonial"
-                className="border border-white/25 p-2 hover:bg-[#f2efe9] hover:text-[#111111] cursor-pointer"
+                className="border border-[#1a1817]/25 p-2 hover:bg-[#1a1817] hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <blockquote className="text-lg sm:text-2xl leading-relaxed text-[#f2efe9]">
+            <blockquote className="text-lg sm:text-2xl leading-relaxed text-[#1a1817]">
               &ldquo;{selected.note}&rdquo;
             </blockquote>
 
-            <div className="mt-6 font-mono-spec text-[10px] uppercase text-[#9e9a93]">
+            <div className="mt-6 font-mono-spec text-[10px] uppercase text-[#6e6257]">
               DOIN&apos; COOL THINGS CLUB · STAMPED ON WHITEBOARD
             </div>
           </div>
