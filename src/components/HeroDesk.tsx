@@ -173,59 +173,102 @@ export function HeroDesk() {
               </a>
             </div>
 
-            {/* Live GitHub + Lanyard/Spotify Status Strip */}
-            <div className="hero-anim mt-6 flex flex-wrap items-center gap-2.5">
-              {github && (
-                <a
-                  href={github.repoUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#9e9a93] hover:border-[#f2c94c]/60 hover:text-[#f2efe9] transition-colors"
-                >
-                  <GitCommitHorizontal className="h-3.5 w-3.5 text-[#2eb872]" />
-                  <span>
-                    last pushed <strong className="text-[#f2efe9]">{github.repo}</strong> ·{' '}
-                    {github.timeAgo}
-                  </span>
-                </a>
-              )}
-
+            {/* Live Spotify Now Playing + GitHub Receipt Cards */}
+            <div className="hero-anim mt-7 grid gap-3 sm:grid-cols-2 max-w-xl">
               {lanyard?.listeningToSpotify && lanyard.spotify ? (
                 <a
                   href={lanyard.spotify.trackUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full border border-[#1DB954]/40 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#f2efe9] hover:border-[#1DB954] transition-colors"
+                  className="card-texture group flex items-center gap-3.5 border border-white/15 p-3 hover:border-[#1DB954]/70 transition-colors"
                 >
-                  <img
-                    src={lanyard.spotify.albumArtUrl}
-                    alt={lanyard.spotify.song}
-                    className="h-4 w-4 rounded-full object-cover"
-                  />
-                  <span className="truncate max-w-[220px]">
-                    {lanyard.spotify.song} · {lanyard.spotify.artist}
-                  </span>
+                  <div className="relative h-12 w-12 shrink-0 overflow-hidden border border-white/20">
+                    <img
+                      src={lanyard.spotify.albumArtUrl}
+                      alt={lanyard.spotify.song}
+                      className="h-full w-full object-cover group-hover:scale-105 transition-transform"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 font-mono-spec text-[9px] font-bold uppercase tracking-widest text-[#1DB954]">
+                      <span className="inline-flex items-end gap-0.5 h-2.5">
+                        <span className="w-0.5 h-1.5 bg-[#1DB954] animate-pulse" />
+                        <span className="w-0.5 h-2.5 bg-[#1DB954] animate-pulse" style={{ animationDelay: '150ms' }} />
+                        <span className="w-0.5 h-1 bg-[#1DB954] animate-pulse" style={{ animationDelay: '300ms' }} />
+                      </span>
+                      NOW PLAYING
+                    </div>
+                    <div className="mt-0.5 truncate text-sm font-bold text-[#f2efe9]">
+                      {lanyard.spotify.song}
+                    </div>
+                    <div className="truncate font-mono-spec text-[11px] text-[#9e9a93]">
+                      {lanyard.spotify.artist}
+                    </div>
+                  </div>
                 </a>
               ) : lanyard ? (
-                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#9e9a93]">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      lanyard.discordStatus === 'online'
-                        ? 'bg-[#2eb872]'
-                        : lanyard.discordStatus === 'idle'
-                        ? 'bg-[#f2c94c]'
-                        : lanyard.discordStatus === 'dnd'
-                        ? 'bg-[#e83e52]'
-                        : 'bg-[#6e6257]'
-                    }`}
-                  />
-                  <span>discord: {lanyard.discordStatus} · spotify idle</span>
-                </span>
+                <div className="card-texture flex items-center gap-3.5 border border-white/15 p-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-white/15 bg-[#111111]">
+                    <Disc3 className="h-5 w-5 text-[#9e9a93]" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 font-mono-spec text-[9px] font-bold uppercase tracking-widest text-[#9e9a93]">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          lanyard.discordStatus === 'online'
+                            ? 'bg-[#2eb872]'
+                            : lanyard.discordStatus === 'idle'
+                            ? 'bg-[#f2c94c]'
+                            : lanyard.discordStatus === 'dnd'
+                            ? 'bg-[#e83e52]'
+                            : 'bg-[#6e6257]'
+                        }`}
+                      />
+                      DISCORD · {lanyard.discordStatus}
+                    </div>
+                    <div className="mt-0.5 text-sm font-bold text-[#f2efe9]">Spotify idle</div>
+                    <div className="font-mono-spec text-[11px] text-[#9e9a93]">
+                      nothing playing rn
+                    </div>
+                  </div>
+                </div>
               ) : (
-                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#9e9a93]">
-                  <Disc3 className="h-3.5 w-3.5 text-[#f2c94c] animate-spin" style={{ animationDuration: '6s' }} />
-                  <span>connecting live status...</span>
-                </span>
+                <div className="card-texture flex items-center gap-3.5 border border-white/15 p-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-white/15 bg-[#111111]">
+                    <Disc3 className="h-5 w-5 text-[#f2c94c] animate-spin" style={{ animationDuration: '6s' }} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-mono-spec text-[9px] font-bold uppercase tracking-widest text-[#f2c94c]">
+                      SPOTIFY
+                    </div>
+                    <div className="mt-0.5 text-sm font-bold text-[#f2efe9]">Connecting...</div>
+                  </div>
+                </div>
+              )}
+
+              {github && (
+                <a
+                  href={github.repoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="card-texture group flex items-center gap-3.5 border border-white/15 p-3 hover:border-[#f2c94c]/70 transition-colors"
+                >
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-white/15 bg-[#111111] text-[#2eb872]">
+                    <GitCommitHorizontal className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 font-mono-spec text-[9px] font-bold uppercase tracking-widest text-[#2eb872]">
+                      <span>LAST SHIPPED</span>
+                      <span className="text-[#9e9a93]">{github.timeAgo}</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-sm font-bold text-[#f2efe9] group-hover:text-[#f2c94c] transition-colors">
+                      {github.repo}
+                    </div>
+                    <div className="truncate font-mono-spec text-[11px] text-[#9e9a93]">
+                      {github.message}
+                    </div>
+                  </div>
+                </a>
               )}
             </div>
           </div>
