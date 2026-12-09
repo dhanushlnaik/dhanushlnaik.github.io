@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ArrowLeft, Check, Crosshair, Fingerprint, Hand, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Check, Fingerprint, Hand, Minus, Plus, RotateCcw, X } from 'lucide-react';
 
 interface ClubEntry {
   id: string | number;
@@ -16,7 +16,7 @@ interface ClubEntry {
 
 const INK_OPTIONS = [
   { label: 'CRIMSON', hex: '#c81d32' },
-  { label: 'INK BLACK', hex: '#1a1817' },
+  { label: 'INK', hex: '#1a1817' },
   { label: 'COBALT', hex: '#2f54eb' },
   { label: 'AMBER', hex: '#d97706' },
   { label: 'PLUM', hex: '#7a2936' },
@@ -132,15 +132,14 @@ function FingerprintArt({
 export function ClubBookPage({ onBack }: { onBack: () => void }) {
   const [entries, setEntries] = useState<ClubEntry[]>(FALLBACK_ENTRIES);
   const [selected, setSelected] = useState<ClubEntry | null>(null);
-  const [placingMode, setPlacingMode] = useState(false);
-  const [targetPos, setTargetPos] = useState<{ x: number; y: number } | null>(null);
-  const [showScanner, setShowScanner] = useState(false);
 
-  // Two-step scanner state: 'hold' -> 'details'
-  const [scanStep, setScanStep] = useState<'hold' | 'details'>('hold');
-  const [holding, setHolding] = useState(false);
+  // Direct on-board press-and-hold imprinting state
+  const [signMode, setSignMode] = useState(false);
+  const [holdingPos, setHoldingPos] = useState<{ x: number; y: number } | null>(null);
   const [imprintPct, setImprintPct] = useState(0);
   const [capturedSeed, setCapturedSeed] = useState<number>(() => hashString(`${Date.now()}`));
+  const [capturedPos, setCapturedPos] = useState<{ x: number; y: number } | null>(null);
+  const [showNoteModal, setShowNoteModal] = useState(false);
 
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
@@ -158,7 +157,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
   const boardRef = useRef<HTMLDivElement>(null);
   const holdTweenRef = useRef<gsap.core.Tween | null>(null);
   const testimonialDialogRef = useRef<HTMLDialogElement>(null);
-  const scannerDialogRef = useRef<HTMLDialogElement>(null);
+  const noteDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -218,14 +217,14 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
   }, [selected]);
 
   useEffect(() => {
-    const d = scannerDialogRef.current;
+    const d = noteDialogRef.current;
     if (!d) return;
-    if (showScanner && !d.open) d.showModal();
-    if (!showScanner && d.open) d.close();
-  }, [showScanner]);
+    if (showNoteModal && !d.open) d.showModal();
+    if (!showNoteModal && d.open) d.close();
+  }, [showNoteModal]);
 
   useEffect(() => {
-    const dialogs = [testimonialDialogRef.current, scannerDialogRef.current];
+    const dialogs = [testimonialDialogRef.current, noteDialogRef.current];
     if ('closedBy' in HTMLDialogElement.prototype) return;
     const handlers = dialogs.map((d) => {
       if (!d) return null;
@@ -244,41 +243,51 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
-  const openScannerModal = (pos?: { x: number; y: number }) => {
-    setTargetPos(pos ?? null);
-    setScanStep('hold');
-    setHolding(false);
-    setImprintPct(0);
-    setCapturedSeed(hashString(`print-${Date.now()}`));
-    setShowScanner(true);
-  };
-
-  const handleBoardClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!placingMode) return;
-    if ((e.target as HTMLElement).closest('[data-board-ui]')) return;
+  const toBoardPercent = (clientX: number, clientY: number) => {
     const rect = boardRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect) return { x: 50, y: 50 };
 
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
-    const localX = (e.clientX - centerX - pan.x) / zoom + rect.width / 2;
-    const localY = (e.clientY - centerY - pan.y) / zoom + rect.height / 2;
+    const localX = (clientX - centerX - pan.x) / zoom + rect.width / 2;
+    const localY = (clientY - centerY - pan.y) / zoom + rect.height / 2;
 
-    const pctX = Math.min(92, Math.max(8, Math.round((localX / rect.width) * 100)));
-    const pctY = Math.min(88, Math.max(12, Math.round((localY / rect.height) * 100)));
-
-    setPlacingMode(false);
-    openScannerModal({ x: pctX, y: pctY });
+    return {
+      x: Math.min(92, Math.max(8, Math.round((localX / rect.width) * 100))),
+      y: Math.min(88, Math.max(12, Math.round((localY / rect.height) * 100))),
+    };
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (placingMode) return;
-    if (
-      (e.target as HTMLElement).closest('[data-fp-node]') ||
-      (e.target as HTMLElement).closest('[data-board-ui]')
-    ) {
+    if ((e.target as HTMLElement).closest('[data-board-ui]')) return;
+
+    // If in Sign Mode, pressing & holding ANYWHERE on the board starts imprinting right there!
+    if (signMode) {
+      const pos = toBoardPercent(e.clientX, e.clientY);
+      const freshSeed = hashString(`print-${Date.now()}-${pos.x}-${pos.y}`);
+      setCapturedSeed(freshSeed);
+      setHoldingPos(pos);
+      setImprintPct(0);
+
+      holdTweenRef.current?.kill();
+      const state = { val: 0 };
+      holdTweenRef.current = gsap.to(state, {
+        val: 100,
+        duration: 1.25,
+        ease: 'power1.inOut',
+        onUpdate: () => setImprintPct(Math.round(state.val)),
+        onComplete: () => {
+          setHoldingPos(null);
+          setCapturedPos(pos);
+          setImprintPct(100);
+          setSignMode(false);
+          setShowNoteModal(true);
+        },
+      });
       return;
     }
+
+    if ((e.target as HTMLElement).closest('[data-fp-node]')) return;
     setIsPanning(true);
     panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
   };
@@ -291,40 +300,13 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
     });
   };
 
-  const handlePointerUp = () => setIsPanning(false);
-
-  // Hold-to-Imprint handlers
-  const startHold = () => {
-    if (scanStep !== 'hold') return;
-    setHolding(true);
-    holdTweenRef.current?.kill();
-
-    const state = { val: imprintPct };
-    holdTweenRef.current = gsap.to(state, {
-      val: 100,
-      duration: 1.35 * (1 - imprintPct / 100),
-      ease: 'power1.inOut',
-      onUpdate: () => setImprintPct(Math.round(state.val)),
-      onComplete: () => {
-        setHolding(false);
-        setImprintPct(100);
-        setTimeout(() => setScanStep('details'), 260);
-      },
-    });
-  };
-
-  const cancelHold = () => {
-    if (scanStep !== 'hold' || imprintPct >= 100) return;
-    setHolding(false);
-    holdTweenRef.current?.kill();
-
-    const state = { val: imprintPct };
-    holdTweenRef.current = gsap.to(state, {
-      val: 0,
-      duration: 0.35,
-      ease: 'power2.out',
-      onUpdate: () => setImprintPct(Math.round(state.val)),
-    });
+  const handlePointerUp = () => {
+    if (holdingPos && imprintPct < 100) {
+      holdTweenRef.current?.kill();
+      setHoldingPos(null);
+      setImprintPct(0);
+    }
+    setIsPanning(false);
   };
 
   const handlePinToBoard = async (e?: React.FormEvent) => {
@@ -335,8 +317,8 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
     const cleanName = name.trim().slice(0, 26) || 'anon';
     const cleanNote = note.trim().slice(0, 140) || 'just stamped my print.';
     const finalSeed = hashString(`${cleanName}-${capturedSeed}`);
-    const posX = targetPos?.x ?? (14 + (finalSeed % 72));
-    const posY = targetPos?.y ?? (16 + ((finalSeed >> 6) % 68));
+    const posX = capturedPos?.x ?? 50;
+    const posY = capturedPos?.y ?? 50;
 
     let savedEntry: ClubEntry | null = null;
     if (API_BASE) {
@@ -391,10 +373,9 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
 
     setName('');
     setNote('');
-    setTargetPos(null);
+    setCapturedPos(null);
     setSaving(false);
-    setShowScanner(false);
-    setSelected(savedEntry);
+    setShowNoteModal(false);
   };
 
   return (
@@ -425,17 +406,17 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
           </div>
         </div>
 
-        {/* Excalidraw-Style Actual Whiteboard */}
+        {/* Excalidraw-Style Whiteboard */}
         <div
           ref={boardRef}
-          onClick={handleBoardClick}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
-          className={`club-reveal relative h-[74vh] min-h-[540px] w-full overflow-hidden rounded-lg border-2 border-[#1a1817] bg-[#faf9f6] text-[#1a1817] shadow-2xl select-none ${
-            placingMode
-              ? 'cursor-crosshair ring-4 ring-[#c81d32]/40'
+          onPointerCancel={handlePointerUp}
+          className={`club-reveal relative h-[74vh] min-h-[540px] w-full overflow-hidden rounded-lg border-2 border-[#1a1817] bg-[#faf9f6] text-[#1a1817] shadow-2xl select-none touch-none ${
+            signMode
+              ? 'cursor-crosshair ring-4 ring-[#c81d32]/35'
               : isPanning
               ? 'cursor-grabbing'
               : 'cursor-grab'
@@ -449,16 +430,43 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
           {/* Excalidraw Floating Top Toolbar */}
           <div
             data-board-ui="true"
-            className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-lg border border-[#1a1817]/15 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-sm"
+            className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-[#1a1817]/15 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-sm max-w-[94%]"
           >
-            {placingMode ? (
+            {signMode ? (
               <>
-                <span className="whitespace-nowrap inline-flex items-center gap-1.5 px-2 font-mono-spec text-[11px] font-bold uppercase text-[#c81d32]">
-                  <Crosshair className="h-3.5 w-3.5 animate-pulse" /> TAP ANYWHERE ON BOARD TO PLACE
+                <span className="whitespace-nowrap inline-flex items-center gap-1.5 px-2 font-mono-spec text-[10px] sm:text-[11px] font-bold uppercase text-[#c81d32]">
+                  <Fingerprint className="h-3.5 w-3.5 animate-pulse" />
+                  {holdingPos
+                    ? `IMPRINTING... ${imprintPct}%`
+                    : 'PRESS & HOLD ANYWHERE ON BOARD'}
                 </span>
+
+                {/* Inline Ink Swatches */}
+                <div className="flex items-center gap-1 px-1">
+                  {INK_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.hex}
+                      type="button"
+                      onClick={() => setInk(opt.hex)}
+                      aria-label={`Select ${opt.label} ink`}
+                      className={`h-4 w-4 rounded-full border cursor-pointer transition-transform ${
+                        ink === opt.hex
+                          ? 'scale-125 border-[#1a1817] ring-2 ring-[#1a1817]/30'
+                          : 'border-black/25'
+                      }`}
+                      style={{ backgroundColor: opt.hex }}
+                    />
+                  ))}
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setPlacingMode(false)}
+                  onClick={() => {
+                    holdTweenRef.current?.kill();
+                    setHoldingPos(null);
+                    setImprintPct(0);
+                    setSignMode(false);
+                  }}
                   className="whitespace-nowrap rounded-md border border-[#1a1817]/20 px-2.5 py-1 font-mono-spec text-[10px] font-bold uppercase hover:bg-[#1a1817] hover:text-white cursor-pointer"
                 >
                   CANCEL
@@ -472,7 +480,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
                 <div className="hidden sm:block h-4 w-px bg-[#1a1817]/15" />
                 <button
                   type="button"
-                  onClick={() => setPlacingMode(true)}
+                  onClick={() => setSignMode(true)}
                   className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-md bg-[#c81d32] px-3.5 py-1.5 font-mono-spec text-[11px] font-bold uppercase text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
                 >
                   <Fingerprint className="h-3.5 w-3.5" /> + SIGN FINGERPRINT
@@ -482,7 +490,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
           </div>
 
           {/* Board Header Watermark */}
-          <div className="pointer-events-none absolute top-4 left-4 z-20 hidden md:block">
+          <div className="pointer-events-none absolute top-4 left-4 z-20 hidden lg:block">
             <div className="font-display text-2xl uppercase text-[#1a1817]/80 leading-none">
               DOIN&apos; COOL THINGS CLUB
             </div>
@@ -506,7 +514,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
                   data-fp-node="true"
                   type="button"
                   onClick={() => {
-                    if (!placingMode) setSelected(entry);
+                    if (!signMode) setSelected(entry);
                   }}
                   style={{
                     left: `${entry.pos_x}%`,
@@ -514,7 +522,11 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
                   }}
                   className="group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center p-2.5 rounded-md border border-transparent hover:border-dashed hover:border-[#2f54eb] hover:bg-[#2f54eb]/5 transition-all hover:scale-110 hover:z-20 cursor-pointer"
                 >
-                  <FingerprintArt seed={entry.seed} color={inkColor} className="w-16 h-20 sm:w-20 sm:h-24" />
+                  <FingerprintArt
+                    seed={entry.seed}
+                    color={inkColor}
+                    className="w-16 h-20 sm:w-20 sm:h-24"
+                  />
                   <span
                     className="mt-1 font-script-plate text-xl sm:text-2xl leading-none"
                     style={{ color: inkColor }}
@@ -527,6 +539,47 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
                 </button>
               );
             })}
+
+            {/* Live On-Board Press & Hold Imprinting Visual */}
+            {holdingPos && (
+              <div
+                style={{
+                  left: `${holdingPos.x}%`,
+                  top: `${holdingPos.y}%`,
+                }}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-30 flex flex-col items-center"
+              >
+                <div className="relative flex h-28 w-24 items-center justify-center rounded-xl border-2 border-dashed border-[#1a1817]/40 bg-white/80 p-2 shadow-lg">
+                  <FingerprintArt
+                    seed={capturedSeed}
+                    color="rgba(26,24,23,0.12)"
+                    className="w-20 h-24"
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center p-2">
+                    <FingerprintArt
+                      seed={capturedSeed}
+                      color={ink}
+                      revealPct={imprintPct}
+                      className="w-20 h-24"
+                    />
+                  </div>
+                  <div
+                    className="absolute left-1 right-1 h-0.5 rounded-full"
+                    style={{
+                      bottom: `${imprintPct}%`,
+                      backgroundColor: ink,
+                      boxShadow: `0 0 10px 2px ${ink}`,
+                    }}
+                  />
+                </div>
+                <span
+                  className="mt-1.5 rounded-full px-2.5 py-0.5 font-mono-spec text-[10px] font-bold text-white"
+                  style={{ backgroundColor: ink }}
+                >
+                  {imprintPct}%
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Excalidraw Bottom-Left Zoom Controls */}
@@ -568,195 +621,94 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
-      {/* Hold-to-Imprint Biometric Scanner Modal */}
+      {/* Step 2 Modal: "Wanna add a note?" after on-board imprint */}
       <dialog
-        ref={scannerDialogRef}
+        ref={noteDialogRef}
         {...({ closedby: 'any' } as Record<string, string>)}
-        aria-labelledby="scanner-title"
+        aria-labelledby="note-modal-title"
         onClose={() => {
-          holdTweenRef.current?.kill();
-          setShowScanner(false);
-          setTargetPos(null);
+          setShowNoteModal(false);
+          setCapturedPos(null);
         }}
         className="w-full"
       >
-        <div className="border-2 border-[#1a1817] bg-[#faf9f6] p-6 sm:p-7 text-[#1a1817] shadow-2xl">
-          <div className="mb-5 flex items-center justify-between border-b border-[#1a1817]/15 pb-3">
+        <form
+          onSubmit={handlePinToBoard}
+          className="border-2 border-[#1a1817] bg-[#faf9f6] p-6 sm:p-7 text-[#1a1817] shadow-2xl"
+        >
+          <div className="mb-4 flex items-center justify-between border-b border-[#1a1817]/15 pb-3">
             <div>
-              <span className="font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#c81d32]">
-                {scanStep === 'hold'
-                  ? `STEP 1/2 · BIOMETRIC IMPRINT ${targetPos ? `(${targetPos.x}%, ${targetPos.y}%)` : ''}`
-                  : 'STEP 2/2 · PRINT CAPTURED'}
+              <span className="inline-flex items-center gap-1 font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#2eb872]">
+                <Check className="h-3.5 w-3.5" /> PRINT IMPRINTED
               </span>
-              <h1 id="scanner-title" className="font-display text-3xl uppercase leading-none mt-0.5">
-                {scanStep === 'hold' ? 'HOLD TO IMPRINT' : 'WANNA ADD A NOTE?'}
+              <h1 id="note-modal-title" className="font-display text-3xl uppercase leading-none mt-0.5">
+                WANNA ADD A NOTE?
               </h1>
             </div>
             <button
               type="button"
-              onClick={() => scannerDialogRef.current?.close()}
-              aria-label="Close scanner"
+              onClick={() => noteDialogRef.current?.close()}
+              aria-label="Close note modal"
               className="border border-[#1a1817]/25 p-2 hover:bg-[#1a1817] hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {scanStep === 'hold' ? (
-            <div className="space-y-5">
-              <div>
-                <span className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1.5">
-                  PICK YOUR INK COLOR
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {INK_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.hex}
-                      type="button"
-                      onClick={() => setInk(opt.hex)}
-                      className={`flex items-center gap-1.5 border px-2.5 py-1 font-mono-spec text-[10px] font-bold cursor-pointer ${
-                        ink === opt.hex
-                          ? 'border-[#1a1817] bg-[#1a1817] text-white'
-                          : 'border-[#1a1817]/20 bg-white text-[#1a1817]'
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: opt.hex }}
-                      />
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Press-and-Hold Fingerprint Pad */}
-              <button
-                type="button"
-                onPointerDown={startHold}
-                onPointerUp={cancelHold}
-                onPointerLeave={cancelHold}
-                onPointerCancel={cancelHold}
-                onKeyDown={(e) => {
-                  if (e.key === ' ' || e.key === 'Enter') {
-                    e.preventDefault();
-                    startHold();
-                  }
-                }}
-                onKeyUp={cancelHold}
-                className="relative flex w-full flex-col items-center justify-center overflow-hidden border-2 border-dashed border-[#1a1817]/30 bg-white py-8 px-4 text-center select-none touch-none hover:border-[#c81d32] transition-colors cursor-pointer"
-              >
-                <div className="relative flex h-36 w-32 items-center justify-center rounded-2xl border border-[#1a1817]/15 bg-[#faf9f6] p-3 overflow-hidden">
-                  {/* Faint ghost guide */}
-                  <FingerprintArt
-                    seed={capturedSeed}
-                    color="rgba(26, 24, 23, 0.12)"
-                    className="w-24 h-28"
-                  />
-
-                  {/* Slowly imprinting colored ridges */}
-                  <div className="absolute inset-0 flex items-center justify-center p-3">
-                    <FingerprintArt
-                      seed={capturedSeed}
-                      color={ink}
-                      revealPct={imprintPct}
-                      className="w-24 h-28"
-                    />
-                  </div>
-
-                  {/* Active laser line at the imprint edge */}
-                  {holding && imprintPct < 100 && (
-                    <div
-                      className="pointer-events-none absolute left-2 right-2 h-0.5 rounded-full"
-                      style={{
-                        bottom: `${imprintPct}%`,
-                        backgroundColor: ink,
-                        boxShadow: `0 0 12px 3px ${ink}`,
-                      }}
-                    />
-                  )}
-                </div>
-
-                {/* Progress Bar */}
-                <div className="mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-[#1a1817]/10">
-                  <div
-                    className="h-full transition-all duration-75"
-                    style={{ width: `${imprintPct}%`, backgroundColor: ink }}
-                  />
-                </div>
-
-                <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#1a1817] px-5 py-2 font-mono-spec text-[11px] font-bold uppercase tracking-wider text-white">
-                  <Fingerprint className="h-3.5 w-3.5" />
-                  {imprintPct >= 100
-                    ? 'IMPRINTED!'
-                    : holding
-                    ? `IMPRINTING... ${imprintPct}%`
-                    : 'PRESS & HOLD TO SIGN'}
-                </span>
-              </button>
+          <div className="mb-4 flex items-center gap-4 border border-[#1a1817]/15 bg-white p-3">
+            <FingerprintArt seed={capturedSeed} color={ink} className="w-12 h-14 shrink-0" />
+            <div className="text-xs text-[#6e6257]">
+              Stamped on the board! Add your name &amp; a short note, or leave it anonymous.
             </div>
-          ) : (
-            <form onSubmit={handlePinToBoard} className="space-y-4">
-              <div className="flex items-center gap-4 border border-[#1a1817]/15 bg-white p-3">
-                <FingerprintArt seed={capturedSeed} color={ink} className="w-12 h-14 shrink-0" />
-                <div>
-                  <div className="inline-flex items-center gap-1 font-mono-spec text-[10px] font-bold uppercase text-[#2eb872]">
-                    <Check className="h-3.5 w-3.5" /> FINGERPRINT READY
-                  </div>
-                  <div className="text-xs text-[#6e6257]">
-                    Add your name &amp; a short note, or pin it anonymously.
-                  </div>
-                </div>
-              </div>
+          </div>
 
-              <div>
-                <label
-                  htmlFor="club-name"
-                  className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1"
-                >
-                  NAME / HANDLE (OPTIONAL)
-                </label>
-                <input
-                  id="club-name"
-                  type="text"
-                  maxLength={26}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="@someone (defaults to anon)"
-                  className="w-full border border-[#1a1817]/25 bg-white px-3.5 py-2.5 text-sm text-[#1a1817] focus:border-[#c81d32] focus:outline-none"
-                />
-              </div>
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="club-name"
+                className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1"
+              >
+                NAME / HANDLE (OPTIONAL)
+              </label>
+              <input
+                id="club-name"
+                type="text"
+                autoFocus
+                maxLength={26}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="@someone (defaults to anon)"
+                className="w-full border border-[#1a1817]/25 bg-white px-3.5 py-2.5 text-sm text-[#1a1817] focus:border-[#c81d32] focus:outline-none"
+              />
+            </div>
 
-              <div>
-                <label
-                  htmlFor="club-note"
-                  className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1"
-                >
-                  TESTIMONIAL / NOTE (OPTIONAL)
-                </label>
-                <textarea
-                  id="club-note"
-                  rows={2}
-                  maxLength={140}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="drop a hi, feedback, or a 5-star movie..."
-                  className="w-full resize-none border border-[#1a1817]/25 bg-white px-3.5 py-2.5 text-sm text-[#1a1817] focus:border-[#c81d32] focus:outline-none"
-                />
-              </div>
+            <div>
+              <label
+                htmlFor="club-note"
+                className="block font-mono-spec text-[10px] font-bold uppercase tracking-wider text-[#6e6257] mb-1"
+              >
+                TESTIMONIAL / NOTE (OPTIONAL)
+              </label>
+              <textarea
+                id="club-note"
+                rows={2}
+                maxLength={140}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="drop a hi, feedback, or a 5-star movie..."
+                className="w-full resize-none border border-[#1a1817]/25 bg-white px-3.5 py-2.5 text-sm text-[#1a1817] focus:border-[#c81d32] focus:outline-none"
+              />
+            </div>
 
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex-1 rounded-full bg-[#c81d32] py-2.5 px-5 font-mono-spec text-xs font-bold uppercase tracking-wider text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
-                >
-                  {saving ? 'PINNING...' : 'PIN TO WHITEBOARD'}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full rounded-full bg-[#c81d32] py-2.5 px-5 font-mono-spec text-xs font-bold uppercase tracking-wider text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
+            >
+              {saving ? 'SAVING...' : 'SAVE TO WHITEBOARD'}
+            </button>
+          </div>
+        </form>
       </dialog>
 
       {/* Testimonial Reader Dialog */}
