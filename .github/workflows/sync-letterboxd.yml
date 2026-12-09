@@ -1,0 +1,58 @@
+name: Sync Letterboxd RSS
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch Letterboxd RSS
+        run: |
+          python3 - << 'EOF'
+          import urllib.request, xml.etree.ElementTree as ET, json, re, html
+          req = urllib.request.Request('https://letterboxd.com/tatsuik/rss/', headers={'User-Agent': 'Mozilla/5.0'})
+          xml_data = urllib.request.urlopen(req, timeout=20).read().decode('utf-8')
+          root = ET.fromstring(xml_data)
+          ns = {'letterboxd': 'https://letterboxd.com'}
+          items = []
+          for item in root.findall('./channel/item')[:6]:
+              title_el = item.find('letterboxd:filmTitle', ns)
+              year_el = item.find('letterboxd:filmYear', ns)
+              rating_el = item.find('letterboxd:memberRating', ns)
+              watched_el = item.find('letterboxd:watchedDate', ns)
+              link_el = item.find('link')
+              desc_el = item.find('description')
+              desc_raw = desc_el.text if desc_el is not None and desc_el.text else ''
+              poster_m = re.search(r'<img src="([^"]+)"', desc_raw)
+              poster = poster_m.group(1) if poster_m else ''
+              paras = re.findall(r'<p>(.*?)</p>', desc_raw, re.S)
+              review_parts = [html.unescape(re.sub(r'<[^>]+>', '', p)).strip() for p in paras if '<img' not in p]
+              review = ' '.join(p for p in review_parts if p).replace('—', ',')
+              items.append({
+                  'title': title_el.text if title_el is not None else '',
+                  'year': year_el.text if year_el is not None else '',
+                  'rating': float(rating_el.text) if rating_el is not None and rating_el.text else None,
+                  'watchedDate': watched_el.text if watched_el is not None else '',
+                  'link': link_el.text if link_el is not None else 'https://letterboxd.com/tatsuik/',
+                  'poster': poster,
+                  'review': review,
+              })
+          with open('public/letterboxd.json', 'w') as f:
+              json.dump({'handle': 'tatsuik', 'films': items}, f, indent=2)
+          EOF
+
+      - name: Commit if updated
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/letterboxd.json
+          git diff --staged --quiet || (git commit -m "Sync Letterboxd diary" && git push)

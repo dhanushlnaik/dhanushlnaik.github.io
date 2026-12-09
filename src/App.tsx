@@ -7,6 +7,8 @@ import { FolderProjects } from './components/FolderProjects';
 import { CreativeGallery } from './components/CreativeGallery';
 import { BlogsSection } from './components/BlogsSection';
 import { Web3Community } from './components/Web3Community';
+import { LetterboxdShelf } from './components/LetterboxdShelf';
+import { Guestbook } from './components/Guestbook';
 import { FooterTicket } from './components/FooterTicket';
 import { BlogPage } from './components/BlogPage';
 import { BLOG_POSTS, type BlogPost } from './data/portfolioData';
@@ -103,6 +105,8 @@ export default function App() {
             <CreativeGallery />
             <BlogsSection onOpenPost={openPost} />
             <Web3Community />
+            <LetterboxdShelf />
+            <Guestbook />
           </>
         )}
       </main>

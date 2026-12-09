@@ -6,7 +6,8 @@ const NAV_LINKS = [
   { href: '#work', label: 'BUILDS' },
   { href: '#creative', label: 'VISUALS' },
   { href: '#writing', label: 'WRITING' },
-  { href: '#community', label: 'WEB3 IRL' },
+  { href: '#cinema', label: 'CINEMA' },
+  { href: '#guestbook', label: 'BOOK' },
 ];
 
 export function Navbar({
