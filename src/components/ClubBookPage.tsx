@@ -408,7 +408,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
             <button
               type="button"
               onClick={() => setShowScanner(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#c81d32] px-3.5 py-1.5 font-mono-spec text-[11px] font-bold uppercase text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
+              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-md bg-[#c81d32] px-3.5 py-1.5 font-mono-spec text-[11px] font-bold uppercase text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
             >
               <Fingerprint className="h-3.5 w-3.5" /> + SIGN FINGERPRINT
             </button>
@@ -452,7 +452,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
                   >
                     {entry.name}
                   </span>
-                  <span className="font-mono-spec text-[9px] font-bold text-[#6e6257] opacity-75 group-hover:opacity-100">
+                  <span className="whitespace-nowrap font-mono-spec text-[9px] font-bold text-[#6e6257] opacity-75 group-hover:opacity-100">
                     #{entry.member_no} · read ↗
                   </span>
                 </button>
