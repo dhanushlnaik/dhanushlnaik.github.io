@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Fingerprint, Menu, X } from 'lucide-react';
 
 const NAV_LINKS = [
   { href: '#about', label: 'ABOUT' },
@@ -7,13 +7,14 @@ const NAV_LINKS = [
   { href: '#creative', label: 'VISUALS' },
   { href: '#writing', label: 'WRITING' },
   { href: '#cinema', label: 'CINEMA' },
-  { href: '#guestbook', label: 'BOOK' },
 ];
 
 export function Navbar({
   onNavigateHome,
+  onOpenClub,
 }: {
   onNavigateHome?: (targetHash?: string) => void;
+  onOpenClub: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -23,6 +24,11 @@ export function Navbar({
       onNavigateHome(href);
     }
     setOpen(false);
+  };
+
+  const handleClub = () => {
+    setOpen(false);
+    onOpenClub();
   };
 
   return (
@@ -57,10 +63,18 @@ export function Navbar({
         </nav>
 
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleClub}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#f2c94c] px-3.5 py-1.5 font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#111111] hover:bg-[#f2efe9] transition-colors cursor-pointer"
+          >
+            <Fingerprint className="h-3.5 w-3.5" /> SIGN BOOK
+          </button>
+
           <a
             href="#contact"
             onClick={(e) => handleNav(e, '#contact')}
-            className="hidden sm:inline-block rounded-full border border-white/30 px-4 py-1.5 font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#f2efe9] hover:border-[#f2c94c] hover:text-[#f2c94c] transition-colors"
+            className="hidden md:inline-block rounded-full border border-white/30 px-4 py-1.5 font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#f2efe9] hover:border-[#f2c94c] hover:text-[#f2c94c] transition-colors"
           >
             SAY HI ↗
           </a>
@@ -94,13 +108,13 @@ export function Navbar({
               </a>
             ))}
           </div>
-          <a
-            href="#contact"
-            onClick={(e) => handleNav(e, '#contact')}
-            className="mt-3 block w-full rounded-full bg-[#e83e52] py-2.5 text-center font-mono-spec text-xs font-bold uppercase tracking-widest text-[#f2efe9]"
+          <button
+            type="button"
+            onClick={handleClub}
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#f2c94c] py-2.5 font-mono-spec text-xs font-bold uppercase tracking-widest text-[#111111] cursor-pointer"
           >
-            SAY HI ↗
-          </a>
+            <Fingerprint className="h-4 w-4" /> SIGN THE CLUB BOOK
+          </button>
         </nav>
       )}
     </header>

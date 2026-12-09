@@ -8,24 +8,33 @@ import { CreativeGallery } from './components/CreativeGallery';
 import { BlogsSection } from './components/BlogsSection';
 import { Web3Community } from './components/Web3Community';
 import { LetterboxdShelf } from './components/LetterboxdShelf';
-import { Guestbook } from './components/Guestbook';
 import { FooterTicket } from './components/FooterTicket';
 import { BlogPage } from './components/BlogPage';
+import { ClubBookPage } from './components/ClubBookPage';
 import { BLOG_POSTS, type BlogPost } from './data/portfolioData';
 
-function getPostFromHash(): BlogPost | null {
+type RouteState =
+  | { view: 'home' }
+  | { view: 'blog'; post: BlogPost }
+  | { view: 'club' };
+
+function getRouteFromHash(): RouteState {
   const hash = window.location.hash;
-  if (!hash.startsWith('#/blog/')) return null;
-  const slug = hash.replace('#/blog/', '');
-  return BLOG_POSTS.find((p) => p.id === slug) ?? null;
+  if (hash === '#/club') return { view: 'club' };
+  if (hash.startsWith('#/blog/')) {
+    const slug = hash.replace('#/blog/', '');
+    const post = BLOG_POSTS.find((p) => p.id === slug);
+    if (post) return { view: 'blog', post };
+  }
+  return { view: 'home' };
 }
 
 export default function App() {
-  const [activePost, setActivePost] = useState<BlogPost | null>(() => getPostFromHash());
+  const [route, setRoute] = useState<RouteState>(() => getRouteFromHash());
   const curtainRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onHashChange = () => setActivePost(getPostFromHash());
+    const onHashChange = () => setRoute(getRouteFromHash());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -48,18 +57,25 @@ export default function App() {
   const openPost = (post: BlogPost) => {
     transitionTo(() => {
       window.location.hash = `#/blog/${post.id}`;
-      setActivePost(post);
+      setRoute({ view: 'blog', post });
+    });
+  };
+
+  const openClub = () => {
+    transitionTo(() => {
+      window.location.hash = '#/club';
+      setRoute({ view: 'club' });
     });
   };
 
   const navigateHome = (targetHash?: string) => {
-    if (!activePost && targetHash) {
+    if (route.view === 'home' && targetHash) {
       document.querySelector(targetHash)?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
     transitionTo(() => {
       window.location.hash = targetHash && targetHash !== '#hero' ? targetHash : '';
-      setActivePost(null);
+      setRoute({ view: 'home' });
       if (targetHash) {
         setTimeout(() => {
           document.querySelector(targetHash)?.scrollIntoView();
@@ -87,16 +103,21 @@ export default function App() {
         </div>
       </div>
 
-      <Navbar onNavigateHome={activePost ? navigateHome : undefined} />
+      <Navbar
+        onNavigateHome={route.view !== 'home' ? navigateHome : undefined}
+        onOpenClub={openClub}
+      />
 
       <main className="relative z-10">
-        {activePost ? (
+        {route.view === 'blog' ? (
           <BlogPage
-            post={activePost}
+            post={route.post}
             allPosts={BLOG_POSTS}
             onBack={() => navigateHome('#writing')}
             onSelectPost={openPost}
           />
+        ) : route.view === 'club' ? (
+          <ClubBookPage onBack={() => navigateHome('#hero')} />
         ) : (
           <>
             <HeroDesk />
@@ -106,12 +127,11 @@ export default function App() {
             <BlogsSection onOpenPost={openPost} />
             <Web3Community />
             <LetterboxdShelf />
-            <Guestbook />
           </>
         )}
       </main>
 
-      <FooterTicket />
+      <FooterTicket onOpenClub={openClub} />
     </div>
   );
 }

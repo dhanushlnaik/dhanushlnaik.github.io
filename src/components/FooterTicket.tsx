@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Check, Copy, ArrowUpRight } from 'lucide-react';
+import { Check, Copy, ArrowUpRight, Fingerprint } from 'lucide-react';
 
-export function FooterTicket() {
+export function FooterTicket({ onOpenClub }: { onOpenClub: () => void }) {
   const [copied, setCopied] = useState(false);
   const email = 'dhanushlnaik@gmail.com';
 
@@ -34,6 +34,14 @@ export function FooterTicket() {
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={onOpenClub}
+                className="inline-flex items-center gap-2 rounded-full bg-[#e83e52] px-5 py-2.5 font-mono-spec text-xs font-bold text-white cursor-pointer hover:bg-[#f2efe9] hover:text-[#111111] transition-colors"
+              >
+                <Fingerprint className="h-4 w-4" /> LEAVE FINGERPRINT ↗
+              </button>
+
               <button
                 type="button"
                 onClick={copyEmail}
