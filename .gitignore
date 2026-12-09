@@ -6,7 +6,7 @@ dist/
 .vite/
 
 # Raw/unprocessed local source assets (served assets live in public/assets/)
-assets/
+/assets/
 
 # Logs & OS files
 *.log
