@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ArrowLeft, Fingerprint, Hand, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Crosshair, Fingerprint, Hand, Minus, Plus, RotateCcw, X } from 'lucide-react';
 
 interface ClubEntry {
   id: string | number;
@@ -67,7 +67,6 @@ function hashString(str: string): number {
   return Math.abs(h);
 }
 
-// Map light-mode high-contrast ink colors if old dark-mode hexes come from DB
 function normalizeBoardInk(hex: string): string {
   const lower = hex.toLowerCase();
   if (lower === '#f2efe9' || lower === '#f4b8c8') return '#7a2936';
@@ -127,6 +126,8 @@ function FingerprintArt({
 export function ClubBookPage({ onBack }: { onBack: () => void }) {
   const [entries, setEntries] = useState<ClubEntry[]>(FALLBACK_ENTRIES);
   const [selected, setSelected] = useState<ClubEntry | null>(null);
+  const [placingMode, setPlacingMode] = useState(false);
+  const [targetPos, setTargetPos] = useState<{ x: number; y: number } | null>(null);
   const [showScanner, setShowScanner] = useState(false);
 
   const [name, setName] = useState('');
@@ -143,6 +144,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
   const panStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
 
   const pageRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
   const laserRef = useRef<HTMLDivElement>(null);
   const testimonialDialogRef = useRef<HTMLDialogElement>(null);
   const scannerDialogRef = useRef<HTMLDialogElement>(null);
@@ -233,8 +235,31 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
 
   const previewSeed = hashString(`${name || 'guest'}-${ink}`);
 
+  const handleBoardClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!placingMode) return;
+    if ((e.target as HTMLElement).closest('[data-board-ui]')) return;
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    // Convert viewport click into board percentage accounting for center-origin pan & zoom
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const localX = (e.clientX - centerX - pan.x) / zoom + rect.width / 2;
+    const localY = (e.clientY - centerY - pan.y) / zoom + rect.height / 2;
+
+    const pctX = Math.min(92, Math.max(8, Math.round((localX / rect.width) * 100)));
+    const pctY = Math.min(88, Math.max(12, Math.round((localY / rect.height) * 100)));
+
+    setTargetPos({ x: pctX, y: pctY });
+    setPlacingMode(false);
+    setShowScanner(true);
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('[data-fp-node]')) return;
+    if (placingMode) return;
+    if ((e.target as HTMLElement).closest('[data-fp-node]') || (e.target as HTMLElement).closest('[data-board-ui]')) {
+      return;
+    }
     setIsPanning(true);
     panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
   };
@@ -275,20 +300,8 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
     });
 
     const newSeed = hashString(`${cleanName}-${Date.now()}`);
-    let posX = 12 + (newSeed % 76);
-    let posY = 14 + ((newSeed >> 6) % 70);
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const candidateX = 12 + ((newSeed + attempt * 37) % 76);
-      const candidateY = 14 + (((newSeed >> 4) + attempt * 29) % 70);
-      const tooClose = entries.some(
-        (item) => Math.hypot(item.pos_x - candidateX, item.pos_y - candidateY) < 16
-      );
-      if (!tooClose) {
-        posX = candidateX;
-        posY = candidateY;
-        break;
-      }
-    }
+    const posX = targetPos?.x ?? (14 + (newSeed % 72));
+    const posY = targetPos?.y ?? (16 + ((newSeed >> 6) % 68));
 
     await new Promise((r) => setTimeout(r, 1100));
 
@@ -345,11 +358,10 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
 
     setName('');
     setNote('');
+    setTargetPos(null);
     setScanning(false);
     setScanProgress(0);
     setShowScanner(false);
-    setPan({ x: 0, y: 0 });
-    setZoom(1);
     setSelected(savedEntry);
   };
 
@@ -383,35 +395,58 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
 
         {/* Excalidraw-Style Actual Whiteboard */}
         <div
+          ref={boardRef}
+          onClick={handleBoardClick}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
           className={`club-reveal relative h-[74vh] min-h-[540px] w-full overflow-hidden rounded-lg border-2 border-[#1a1817] bg-[#faf9f6] text-[#1a1817] shadow-2xl select-none ${
-            isPanning ? 'cursor-grabbing' : 'cursor-grab'
+            placingMode
+              ? 'cursor-crosshair ring-4 ring-[#c81d32]/40'
+              : isPanning
+              ? 'cursor-grabbing'
+              : 'cursor-grab'
           }`}
           style={{
-            backgroundImage:
-              'radial-gradient(#cfc9bc 1.1px, transparent 1.1px)',
+            backgroundImage: 'radial-gradient(#cfc9bc 1.1px, transparent 1.1px)',
             backgroundSize: `${22 * zoom}px ${22 * zoom}px`,
             backgroundPosition: `${pan.x}px ${pan.y}px`,
           }}
         >
           {/* Excalidraw Floating Top Toolbar */}
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-lg border border-[#1a1817]/15 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-sm">
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 font-mono-spec text-[10px] font-bold uppercase text-[#6e6257]">
-              <Hand className="h-3.5 w-3.5" /> DRAG BOARD
-            </span>
-
-            <div className="hidden sm:block h-4 w-px bg-[#1a1817]/15" />
-
-            <button
-              type="button"
-              onClick={() => setShowScanner(true)}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-md bg-[#c81d32] px-3.5 py-1.5 font-mono-spec text-[11px] font-bold uppercase text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
-            >
-              <Fingerprint className="h-3.5 w-3.5" /> + SIGN FINGERPRINT
-            </button>
+          <div
+            data-board-ui="true"
+            className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-lg border border-[#1a1817]/15 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-sm"
+          >
+            {placingMode ? (
+              <>
+                <span className="whitespace-nowrap inline-flex items-center gap-1.5 px-2 font-mono-spec text-[11px] font-bold uppercase text-[#c81d32]">
+                  <Crosshair className="h-3.5 w-3.5 animate-pulse" /> TAP ANYWHERE ON BOARD TO PLACE
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPlacingMode(false)}
+                  className="whitespace-nowrap rounded-md border border-[#1a1817]/20 px-2.5 py-1 font-mono-spec text-[10px] font-bold uppercase hover:bg-[#1a1817] hover:text-white cursor-pointer"
+                >
+                  CANCEL
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 font-mono-spec text-[10px] font-bold uppercase text-[#6e6257]">
+                  <Hand className="h-3.5 w-3.5" /> DRAG BOARD
+                </span>
+                <div className="hidden sm:block h-4 w-px bg-[#1a1817]/15" />
+                <button
+                  type="button"
+                  onClick={() => setPlacingMode(true)}
+                  className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-md bg-[#c81d32] px-3.5 py-1.5 font-mono-spec text-[11px] font-bold uppercase text-white hover:bg-[#1a1817] transition-colors cursor-pointer"
+                >
+                  <Fingerprint className="h-3.5 w-3.5" /> + SIGN FINGERPRINT
+                </button>
+              </>
+            )}
           </div>
 
           {/* Board Header Watermark */}
@@ -438,7 +473,9 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
                   key={entry.id}
                   data-fp-node="true"
                   type="button"
-                  onClick={() => setSelected(entry)}
+                  onClick={() => {
+                    if (!placingMode) setSelected(entry);
+                  }}
                   style={{
                     left: `${entry.pos_x}%`,
                     top: `${entry.pos_y}%`,
@@ -461,7 +498,10 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
           </div>
 
           {/* Excalidraw Bottom-Left Zoom Controls */}
-          <div className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-lg border border-[#1a1817]/15 bg-white/95 p-1 shadow-md">
+          <div
+            data-board-ui="true"
+            className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-lg border border-[#1a1817]/15 bg-white/95 p-1 shadow-md"
+          >
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
@@ -501,7 +541,10 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
         ref={scannerDialogRef}
         {...({ closedby: 'any' } as Record<string, string>)}
         aria-labelledby="scanner-title"
-        onClose={() => setShowScanner(false)}
+        onClose={() => {
+          setShowScanner(false);
+          setTargetPos(null);
+        }}
         className="w-full"
       >
         <form
@@ -511,7 +554,7 @@ export function ClubBookPage({ onBack }: { onBack: () => void }) {
           <div className="mb-5 flex items-center justify-between border-b border-[#1a1817]/15 pb-3">
             <div>
               <span className="font-mono-spec text-[10px] font-bold uppercase tracking-widest text-[#c81d32]">
-                BIOMETRIC CHECK-IN
+                BIOMETRIC CHECK-IN {targetPos ? `· SPOT (${targetPos.x}%, ${targetPos.y}%)` : ''}
               </span>
               <h1 id="scanner-title" className="font-display text-3xl uppercase leading-none mt-0.5">
                 STAMP THE WHITEBOARD
