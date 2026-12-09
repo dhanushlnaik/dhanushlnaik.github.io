@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.vite/
+
+# Raw/unprocessed local source assets (served assets live in public/assets/)
+assets/
+
+# Logs & OS files
+*.log
+.DS_Store
+.env
+.env.*
