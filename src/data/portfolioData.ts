@@ -2,8 +2,7 @@ export type PortfolioMode = 'all' | 'dev' | 'culture';
 
 export const LIVE_CONFIG = {
   githubUsername: 'dhanushlnaik',
-  // Join discord.gg/lanyard and paste your 18-digit Discord User ID below for live Spotify + Discord status:
-  discordUserId: '',
+  discordUserId: '624174437821972480',
 };
 
 export interface DevProject {

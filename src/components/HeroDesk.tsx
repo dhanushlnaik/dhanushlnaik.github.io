@@ -206,10 +206,25 @@ export function HeroDesk() {
                     {lanyard.spotify.song} · {lanyard.spotify.artist}
                   </span>
                 </a>
+              ) : lanyard ? (
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#9e9a93]">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      lanyard.discordStatus === 'online'
+                        ? 'bg-[#2eb872]'
+                        : lanyard.discordStatus === 'idle'
+                        ? 'bg-[#f2c94c]'
+                        : lanyard.discordStatus === 'dnd'
+                        ? 'bg-[#e83e52]'
+                        : 'bg-[#6e6257]'
+                    }`}
+                  />
+                  <span>discord: {lanyard.discordStatus} · spotify idle</span>
+                </span>
               ) : (
                 <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#9e9a93]">
                   <Disc3 className="h-3.5 w-3.5 text-[#f2c94c] animate-spin" style={{ animationDuration: '6s' }} />
-                  <span>on repeat: 505 · arctic monkeys</span>
+                  <span>connecting live status...</span>
                 </span>
               )}
             </div>
