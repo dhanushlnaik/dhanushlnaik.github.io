@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import { ArrowDownRight } from 'lucide-react';
+import { ArrowDownRight, Disc3, GitCommitHorizontal } from 'lucide-react';
+import { useLivePresence } from '../hooks/useLivePresence';
 
 export function HeroDesk() {
   const rootRef = useRef<HTMLElement>(null);
+  const { github, lanyard } = useLivePresence();
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -169,6 +171,47 @@ export function HeroDesk() {
               >
                 READ ESSAYS
               </a>
+            </div>
+
+            {/* Live GitHub + Lanyard/Spotify Status Strip */}
+            <div className="hero-anim mt-6 flex flex-wrap items-center gap-2.5">
+              {github && (
+                <a
+                  href={github.repoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#9e9a93] hover:border-[#f2c94c]/60 hover:text-[#f2efe9] transition-colors"
+                >
+                  <GitCommitHorizontal className="h-3.5 w-3.5 text-[#2eb872]" />
+                  <span>
+                    last pushed <strong className="text-[#f2efe9]">{github.repo}</strong> ·{' '}
+                    {github.timeAgo}
+                  </span>
+                </a>
+              )}
+
+              {lanyard?.listeningToSpotify && lanyard.spotify ? (
+                <a
+                  href={lanyard.spotify.trackUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#1DB954]/40 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#f2efe9] hover:border-[#1DB954] transition-colors"
+                >
+                  <img
+                    src={lanyard.spotify.albumArtUrl}
+                    alt={lanyard.spotify.song}
+                    className="h-4 w-4 rounded-full object-cover"
+                  />
+                  <span className="truncate max-w-[220px]">
+                    {lanyard.spotify.song} · {lanyard.spotify.artist}
+                  </span>
+                </a>
+              ) : (
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#181818] px-3.5 py-1.5 font-mono-spec text-[11px] text-[#9e9a93]">
+                  <Disc3 className="h-3.5 w-3.5 text-[#f2c94c] animate-spin" style={{ animationDuration: '6s' }} />
+                  <span>on repeat: 505 · arctic monkeys</span>
+                </span>
+              )}
             </div>
           </div>
         </div>
