@@ -2,6 +2,15 @@
   "handle": "tatsuik",
   "films": [
     {
+      "title": "Avengers: Doomsday",
+      "year": "2026",
+      "rating": 2.5,
+      "watchedDate": "2026-12-22",
+      "link": "https://letterboxd.com/tatsuik/film/avengers-doomsday/",
+      "poster": "https://a.ltrbxd.com/resized/film-poster/9/0/3/8/8/9/903889-avengers-doomsday-0-600-0-900-crop.jpg?v=200498b411",
+      "review": "doom did nothing wrong your honour"
+    },
+    {
       "title": "Ramayana: Rise of a Legend",
       "year": "2026",
       "rating": 4.0,
@@ -45,15 +54,6 @@
       "link": "https://letterboxd.com/tatsuik/film/good-will-hunting/",
       "poster": "https://a.ltrbxd.com/resized/film-poster/5/1/6/2/1/51621-good-will-hunting-0-600-0-900-crop.jpg?v=acb4766abd",
       "review": "smartest guy in the room until someone asks him how he feels."
-    },
-    {
-      "title": "Resident Evil",
-      "year": "2026",
-      "rating": 2.0,
-      "watchedDate": "2026-11-15",
-      "link": "https://letterboxd.com/tatsuik/film/resident-evil-2026/",
-      "poster": "https://a.ltrbxd.com/resized/film-poster/1/3/0/2/7/1/7/1302717-untitled-resident-evil-reboot-0-600-0-900-crop.jpg?v=a688bf1bc7",
-      "review": "protagonist so nerfed he loosin against a fkin padlock"
     }
   ]
 }
